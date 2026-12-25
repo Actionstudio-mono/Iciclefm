@@ -1,0 +1,59 @@
+name: firmware
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FM1BASE_REV: 6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+
+      - name: fm1-base and felucca-bsp
+        run: |
+          git clone -q https://github.com/charlesvestal/fm1-base base
+          git -C base checkout -q "$FM1BASE_REV"
+          git -C base submodule update --init --recursive
+
+      - name: The sound, against the spec
+        run: |
+          cc -O2 -DPLAT_HOST -Iapp -Ibase/include tests/dsp_test.c -o /tmp/dsp_test -lm
+          /tmp/dsp_test
+
+      - name: JieLi's compiler and SDK
+        working-directory: base
+        run: |
+          uv sync --frozen --group extras
+          tools/setup_toolchain.sh --only jieli,ac79-sdk
+
+      - name: The app in the FM-1 simulator
+        run: |
+          base/.venv/bin/python base/tools/build.py app --host
+          mkdir -p /tmp/sim && app/build/host/icicle_host tests/device_sim.txt /tmp/sim
+          rm -rf app/build
+
+      - name: The firmware
+        run: |
+          base/.venv/bin/python base/tools/build.py app
+          mkdir out
+          cp app/build/*.fwsc out/
+          cp base/tools/fm1_install.py base/tools/fm1ports.py install/install.bat install/README.txt out/
+          cp LICENSE out/
+          cp base/LICENSES/Apache-2.0.txt out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ICICLE-FM1
+          path: out
+          if-no-files-found: error
