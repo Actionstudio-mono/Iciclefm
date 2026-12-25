@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICICLE: эмулятор FM-1</title>
+<style>
+:root { --snow:#dce7ee; --ink:#152433; --sub:#4b6274; --line:#b3c6d3; --ice:#1f6fb0; --lamp:#ffd35a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--snow); color:var(--ink); font:16px/1.5 "Segoe UI",Tahoma,sans-serif; }
+main { max-width:1240px; margin:0 auto; padding:20px 20px 48px; }
+header { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin-bottom:14px; }
+h1 { font-size:22px; margin:0; letter-spacing:.06em; }
+header p { margin:0; color:var(--sub); }
+.dev { width:100%; display:block; user-select:none; -webkit-user-select:none; touch-action:none; filter:drop-shadow(0 14px 18px rgba(21,36,51,.28)); }
+.lab { font:600 19px "Segoe UI",Tahoma,sans-serif; fill:#c9cdd2; text-anchor:middle; letter-spacing:1px; pointer-events:none; }
+.bl { font:600 17px "Segoe UI",Tahoma,sans-serif; fill:#aab0b8; text-anchor:middle; pointer-events:none; }
+.on .bl { fill:#1a1c20; }
+.btn rect { fill:#33363b; stroke:#17181a; stroke-width:3; }
+.btn.on rect { fill:var(--lamp); }
+.btn.dn rect, .key.dn .cap { transform:translateY(3px); }
+.knob, .btn, .key, .scr { cursor:pointer; }
+.knob { cursor:ns-resize; }
+.knob:focus, .btn:focus, .key:focus, .scr:focus { outline:none; }
+.knob:focus-visible .ring, .btn:focus-visible rect { stroke:#7cc4ff; stroke-width:5; }
+.key .cap { fill:#58474a; stroke:#30272a; stroke-width:4; }
+.key .led { fill:#8b7a7b; }
+.key.mid .led { fill:#c9b05a; }
+.key.on .led { fill:var(--lamp); }
+.pc { font:600 16px "Segoe UI",Tahoma,sans-serif; fill:#c8b7b8; text-anchor:middle; pointer-events:none; }
+.info { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:20px 36px; margin-top:20px; }
+h2 { font-size:16px; margin:0 0 8px; }
+#knobs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0; }
+#knobs div { border-top:3px solid var(--ice); padding-top:6px; }
+#knobs dt { font-weight:600; } #knobs dd { margin:0; color:var(--sub); font-size:15px; line-height:1.4; }
+.m { display:grid; grid-template-columns:9.5em 1fr 3.6em; gap:10px; align-items:center; margin:5px 0; }
+.m i { display:block; height:8px; background:#c2d2dd; } .m b { display:block; height:8px; background:var(--ice); width:0; }
+.m span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.note { color:var(--sub); font-size:14px; margin:8px 0 0; }
+.keys { margin-top:22px; border-top:1px solid var(--line); padding-top:14px; color:var(--sub); font-size:15px; }
+.keys p { margin:0 0 6px; max-width:76ch; }
+button { font:inherit; padding:5px 12px; border:1px solid var(--ice); background:transparent; color:#14507f; cursor:pointer; border-radius:4px; }
+button:hover { background:#cadbe6; } button:focus-visible { outline:3px solid #7cc4ff; }
+header .r { margin-left:auto; display:flex; gap:8px; }
+#big { position:fixed; inset:0; background:rgba(10,18,28,.88); display:none; align-items:center; justify-content:center; z-index:5; cursor:zoom-out; }
+#big.v { display:flex; } #big canvas { width:min(92vmin,960px); height:min(92vmin,960px); image-rendering:pixelated; }
+#err { background:#fff1d6; border-left:4px solid #c67a00; padding:8px 12px; margin:0 0 12px; display:none; }
+@media (max-width:760px) { .info { grid-template-columns:1fr; } #knobs { grid-template-columns:1fr 1fr; } main { padding:12px 10px 32px; } header .r { margin-left:0; } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>ICICLE</h1><p>Эмулятор прошивки для M-VAVE FM-1</p><div class="r"><button id="zoom">Экран крупно</button><button id="reset">Стереть память</button></div></header>
+<p id="err" role="alert"></p>
+<svg class="dev" id="dev" viewBox="0 0 1750 1004" role="group" aria-label="Панель синтезатора">
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d7178"/><stop offset="1" stop-color="#5a5d64"/></linearGradient>
+<radialGradient id="kn" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#54585f"/><stop offset="1" stop-color="#1d1f22"/></radialGradient></defs>
+<rect x="4" y="4" width="1742" height="996" rx="46" fill="url(#body)"/>
+<rect x="430" y="40" width="430" height="430" rx="40" fill="#0b0c0e"/>
+<rect x="66" y="428" width="286" height="92" rx="16" fill="#26282c"/>
+<rect x="928" y="258" width="730" height="256" rx="24" fill="#26282c"/>
+<rect x="24" y="560" width="1702" height="412" rx="56" fill="#443639"/>
+<g id="ctl"></g>
+<g class="scr" id="scr" tabindex="0" role="button" aria-label="Включить или увеличить экран"><foreignObject x="453" y="63" width="384" height="384"><canvas id="lcd" xmlns="http://www.w3.org/1999/xhtml" width="240" height="240" style="width:384px;height:384px;image-rendering:pixelated;display:block;background:#05070f"></canvas></foreignObject>
+<g id="pw"><rect x="453" y="63" width="384" height="384" fill="#05070f"/><text x="645" y="240" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="32" font-weight="600" fill="#a8e0fc">Нажмите,</text><text x="645" y="284" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="32" font-weight="600" fill="#a8e0fc">чтобы включить</text></g></g>
+</svg>
+<section class="info">
+<div><h2 id="pt">HOME: выращиваем сосульку</h2><dl id="knobs"></dl></div>
+<div><h2>Хватит ли FM-1</h2>
+<div class="m"><span>Процессор</span><i><b id="mc"></b></i><span id="tc">0 %</span></div>
+<div class="m"><span>Шина экрана</span><i><b id="mb"></b></i><span id="tb">0 %</span></div>
+<div class="m"><span>Голоса</span><i><b id="mv"></b></i><span id="tv">0 / 6</span></div>
+<p class="note">Процессор здесь считается по таблице из ТЗ, это не замер на устройстве. Скорость экрана как на настоящей шине 12 МГц.</p></div>
+</section>
+<section class="keys"><p><strong>Ручки:</strong> колесо мыши над ручкой или потянуть вверх и вниз. <strong>Клавиши:</strong> мышью или с клавиатуры, нижний ряд от Z, верхний от Q, буквы подписаны на клавишах. Раскладка неважна.</p>
+<p><strong>SELECT</strong> листает 16 звуков. <strong>SAVE</strong> открывает сохранение: SELECT выбирает ячейку, SAVE ещё раз записывает, HOME отменяет. Повторное нажатие <strong>FX</strong> листает эффекты.</p>
+<p><strong>PLAY</strong> запускает и останавливает петлю, у восьми звуков она уже есть. <strong>REC</strong>, затем PLAY: четыре щелчка и запись вживую, вместе с поворотами ручек. <strong>REC</strong>, затем клавиши: запись по шагам, SELECT двигает по шагам, ALGORITHM стирает шаг. REC во время игры включает и выключает дозапись. Удержать REC секунду: стереть петлю.</p></section>
+</main>
+<div id="big"><canvas id="lcd2" width="240" height="240"></canvas></div>
+<script>
+/*ENGINE*/
+const WASM = '@@WASM@@';
+const NS = 'http://www.w3.org/2000/svg', $ = i => document.getElementById(i);
+const BTN = ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY','REC','OCT\u2212','OCT+'];
+const ENC = ['SELECT','ALGORITHM','PRESETS','KNOB 1','KNOB 2','KNOB 3','KNOB 4'];
+const PAGES = [
+ ['HOME: выращиваем сосульку',['Форма','10 волн, плавно перетекают'],['DJ-фильтр','влево без верхов, вправо без низов, в центре выключен'],['Ширина и FM','от чистого к стеклянному'],['Отростки','гранулы вокруг ноты, до 4']],
+ ['FX 1: Chorus',['Detune','расстройка двух копий, 0 = выключен'],['Rate','скорость качания'],['Width','разнос влево и вправо'],['Mix','громкость копий']],
+ ['FX 2: Reverb',['Type','комната, зал, пещера'],['Decay','длина хвоста'],['Diffusion','от отдельных отражений к гладкому хвосту'],['Dry/Wet','доля эффекта, 0 = выключен']],
+ ['FX 3: Delay',['Time','доля в темпе, серая если не помещается'],['Feedback','число повторов'],['Filter','повторы сужаются до 800–2000 Гц'],['Dry/Wet','громкость повторов, 0 = выключен']],
+ ['SEL: лады',['Лад','10 ладов'],['Подсветка','клавиши лада светятся'],['Тоника','от C до B'],['Snap','чужие ноты притягиваются к ладу']],
+ ['ENV: огибающая',['Attack','нарастание'],['Decay','спад'],['Sustain','уровень удержания'],['Release','затухание после отпускания']],
+ ['EDIT: мороз',['Wavefold','волна складывается, лёд трескается'],['FM Ratio','от гулкого к звонкому'],['Grain Size','размер гранул'],['Scatter','разброс гранул']],
+ ['GLO: общие настройки',['Яркость','яркость экрана'],['Темп','для Delay, Arp и метронома'],['Метроном','включить и выключить'],['Громкость метронома','уровень щелчка']],
+ ['ARP: арпеджиатор',['Arp','включить и выключить'],['Rate','длительность шага'],['Октавы','от 1 до 4'],['Режим','вверх, вниз, туда-обратно, случайно, по нажатию']],
+ ['LFO: сосулька шевелится сама',['Rate','от 20 секунд до 15 Гц, правее доли в темпе'],['Depth','сила, 0 = выключен'],['Target','форма, фильтр, ширина или высота ноты'],['Wave','синус, треугольник, квадрат, случайно']],
+ ['SEQ: петля',['Length','8, 16, 32 или 64 шага'],['Swing','от ровного к шаффлу'],['Gate','от коротких капель до длинных связок'],['Melt','часть нот меняется в пределах лада, 0 = выключен']]];
+function showPage(p) { $('pt').textContent = PAGES[p][0]; $('knobs').innerHTML = PAGES[p].slice(1).map((k, i) => `<div><dt>${i + 1}. ${k[0]}</dt><dd>${k[1]}</dd></div>`).join(''); }
+showPage(0);
+
+/* ---- the panel ---- */
+function el(n, a, p) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+const ctl = $('ctl'), knobs = [], btns = [], keys = [];
+function knob(id, x, y, name) {
+  const g = el('g', { class: 'knob', tabindex: 0, role: 'slider', 'aria-label': name, 'aria-valuenow': 0 }, ctl);
+  el('text', { x, y: y - 66, class: 'lab' }, g).textContent = name;
+  el('circle', { cx: x, cy: y, r: 54, fill: '#2b2d31' }, g);
+  el('circle', { cx: x, cy: y, r: 46, fill: 'url(#kn)', stroke: '#101113', 'stroke-width': 3, class: 'ring' }, g);
+  const m = el('line', { x1: x, y1: y - 40, x2: x, y2: y - 18, stroke: '#e8edf1', 'stroke-width': 7, 'stroke-linecap': 'round' }, g);
+  const k = { id, x, y, m, g, a: 0, acc: 0 }; knobs.push(k);
+  const turn = d => {
+    if (!d) return;
+    if (id === 'master') { master = Math.max(0, Math.min(4096, master + d * 128)); k.a = -135 + master / 4096 * 270; send({ c: 'master', v: master }); try { localStorage.setItem('icicle-master', master); } catch (e) {} }
+    else { k.a += d * 15; send({ c: 'enc', i: id, v: d }); }
+    draw(k);
+  };
+  k.turn = turn;
+  g.addEventListener('wheel', e => { e.preventDefault(); k.acc += -e.deltaY * (e.deltaMode ? 33 : 1); const d = Math.trunc(k.acc / 40) || (Math.abs(e.deltaY) >= 40 ? Math.sign(-e.deltaY) : 0); if (d) { k.acc = 0; turn(Math.max(-3, Math.min(3, d > 0 ? Math.ceil(d / 2.5) : Math.floor(d / 2.5)))); } }, { passive: false });
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); k.py = e.clientY; k.px = e.clientX; power(); });
+  g.addEventListener('pointermove', e => { if (k.py === undefined) return; const d = Math.trunc((k.py - e.clientY + e.clientX - k.px) / 7); if (d) { k.py = e.clientY; k.px = e.clientX; turn(d); } });
+  const end = () => { k.py = undefined; }; g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('keydown', e => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); turn(d); } });
+}
+function draw(k) { k.m.setAttribute('transform', `rotate(${k.a} ${k.x} ${k.y})`); k.g.setAttribute('aria-valuenow', Math.round(k.a / 15)); }
+let master = 2900; try { master = +(localStorage.getItem('icicle-master') || 2900); } catch (e) {}
+knob('master', 168, 178, 'MASTER'); knob(0, 346, 178, 'SELECT'); knob(2, 168, 348, 'PRESETS'); knob(1, 346, 348, 'ALGORITHM');
+[968, 1156, 1342, 1528].forEach((x, i) => knob(3 + i, x, 160, 'KNOB ' + (i + 1)));
+knobs[0].a = -135 + master / 4096 * 270; draw(knobs[0]);
+function button(i, x, y, w, h) {
+  const g = el('g', { class: 'btn', tabindex: 0, role: 'button', 'aria-label': BTN[i] }, ctl);
+  el('rect', { x, y, width: w, height: h, rx: 10 }, g); el('text', { x: x + w / 2, y: y + h / 2 + 6, class: 'bl' }, g).textContent = BTN[i];
+  const s = v => { g.classList.toggle('dn', !!v); send({ c: 'btn', i, v }); };
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); power(); s(1); g.down = 1; });
+  const up = () => { if (g.down) { g.down = 0; setTimeout(() => s(0), 30); } }; g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  g.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); power(); s(1); setTimeout(() => s(0), 60); } });
+  btns[i] = g;
+}
+for (let i = 0; i < 12; i++) button(i, 948 + (i % 6) * 117, i < 6 ? 278 : 396, 104, 100);
+button(12, 84, 444, 118, 60); button(13, 216, 444, 118, 60);
+const WH = [0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26], BK = [1,3,5,8,10,13,15,17,20,22,25], BL = [0,1,2,4,5,7,8,9,11,12,14];
+const PC = { KeyZ:0,KeyS:1,KeyX:2,KeyD:3,KeyC:4,KeyF:5,KeyV:6,KeyB:7,KeyH:8,KeyN:9,KeyJ:10,KeyM:11, KeyQ:12,Digit2:13,KeyW:14,Digit3:15,KeyE:16,Digit4:17,KeyR:18,KeyT:19,Digit6:20,KeyY:21,Digit7:22,KeyU:23,KeyI:24,Digit9:25,KeyO:26 };
+const PCN = {}; for (const c in PC) PCN[PC[c]] = c.replace(/Key|Digit/, '');
+function key(k, x, y) {
+  const g = el('g', { class: 'key', 'data-k': k }, ctl);
+  el('rect', { x, y, width: 86, height: 172, rx: 40, class: 'cap' }, g); el('rect', { x: x + 38, y: y + 40, width: 10, height: 66, rx: 5, class: 'led' }, g);
+  el('text', { x: x + 43, y: y + 142, class: 'pc' }, g).textContent = PCN[k]; keys[k] = g;
+}
+WH.forEach((k, i) => key(k, 53 + i * 103.6, 782)); BK.forEach((k, i) => key(k, 53 + BL[i] * 103.6 + 52, 592));
+const down = new Map();
+function press(k, src) { if (down.get(src) === k) return; const o = down.get(src); if (o !== undefined) rel(src); down.set(src, k); keys[k].classList.add('dn'); send({ c: 'key', i: k, v: 1 }); }
+function rel(src) { const k = down.get(src); if (k === undefined) return; down.delete(src); if (![...down.values()].includes(k)) { keys[k].classList.remove('dn'); send({ c: 'key', i: k, v: 0 }); } }
+const at = e => { const t = document.elementFromPoint(e.clientX, e.clientY), g = t && t.closest && t.closest('.key'); return g ? +g.dataset.k : -1; };
+$('dev').addEventListener('pointerdown', e => { const k = at(e); if (k >= 0) { e.preventDefault(); power(); press(k, e.pointerId); } });
+addEventListener('pointermove', e => { if (down.has(e.pointerId)) { const k = at(e); if (k >= 0) press(k, e.pointerId); } });
+addEventListener('pointerup', e => rel(e.pointerId)); addEventListener('pointercancel', e => rel(e.pointerId));
+addEventListener('keydown', e => { if (e.ctrlKey || e.altKey || e.metaKey) return; if (e.key === 'Escape') { $('big').classList.remove('v'); return; } const k = PC[e.code]; if (k === undefined) return; e.preventDefault(); if (!e.repeat) { power(); press(k, e.code); } });
+addEventListener('keyup', e => rel(e.code));
+addEventListener('blur', () => [...down.keys()].forEach(rel));
+
+/* ---- the machine ---- */
+let node = null, local = null, state = 0, queue = [];
+function send(m) { if (node) node.port.postMessage(m); else if (local) local.cmd(m); else if (state && !(m.c === 'master')) queue.push(m); }
+const cx = $('lcd').getContext('2d'), cx2 = $('lcd2').getContext('2d'), im = cx.createImageData(240, 240);
+function got(m) {
+  if (m.t === 'fb') {
+    const f = new Uint16Array(m.fb), d = im.data;
+    for (let i = 0, j = 0; i < 57600; i++, j += 4) { const c = (f[i] & 255) << 8 | f[i] >> 8, r = c >> 11, g = c >> 5 & 63, b = c & 31; d[j] = r << 3 | r >> 2; d[j + 1] = g << 2 | g >> 4; d[j + 2] = b << 3 | b >> 2; d[j + 3] = 255; }
+    cx.putImageData(im, 0, 0); cx2.putImageData(im, 0, 0);
+  } else if (m.t === 'led') {
+    btns.forEach((g, i) => g.classList.toggle('on', !!(m.l[0] >>> i & 1)));
+    keys.forEach((g, i) => { g.classList.toggle('on', !!(m.l[1] >>> i & 1)); g.classList.toggle('mid', !!(m.l[2] >>> i & 1)); });
+    showPage(m.l[3]);
+  } else if (m.t === 'flash') { try { localStorage.setItem('icicle-flash', JSON.stringify(m.f)); } catch (e) {} }
+  else if (m.t === 'meter') {
+    const s = (a, b, v, t) => { $(a).style.width = Math.min(100, v * 100) + '%'; $(b).textContent = t; };
+    s('mc', 'tc', m.cpu, Math.round(m.cpu * 100) + ' %'); s('mb', 'tb', m.bus, Math.min(100, Math.round(m.bus * 100)) + ' %'); s('mv', 'tv', m.v / 6, m.v + ' / 6');
+  }
+}
+async function power() {
+  if (state) return; state = 1; $('pw').remove();
+  const bin = Uint8Array.from(atob(WASM), c => c.charCodeAt(0));
+  let flash = null; try { flash = JSON.parse(localStorage.getItem('icicle-flash') || 'null'); } catch (e) {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try {
+    let ac; try { ac = new AC({ sampleRate: 44118, latencyHint: 'interactive' }); } catch (e) { ac = new AC(); }
+    window.__ac = ac;
+    try {
+      const src = Fm1.toString() + ';registerProcessor("fm1",class extends AudioWorkletProcessor{constructor(o){super();const p=o.processorOptions;this.m=new Fm1(p.bin,sampleRate,p.flash,(m,t)=>this.port.postMessage(m,t));this.port.onmessage=e=>this.m.cmd(e.data)}process(i,o){this.m.fill(o[0][0],o[0][1]);return true}})';
+      try { await ac.audioWorklet.addModule('data:text/javascript;base64,' + btoa(src)); }     /* works from a file on disk */
+      catch (e) { await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); }
+      const n = new AudioWorkletNode(ac, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bin, flash } });
+      n.port.onmessage = e => got(e.data); n.onprocessorerror = () => fail('Эмулятор остановился. Обновите страницу.');
+      n.connect(ac.destination); node = n; window.__mode = 'worklet';
+    } catch (e) {
+      local = new Fm1(bin, ac.sampleRate, flash, got);
+      const n = ac.createScriptProcessor(1024, 0, 2); window.__sp = n; window.__mode = 'page';
+      n.onaudioprocess = e => local.fill(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); n.connect(ac.destination);
+    }
+    send({ c: 'master', v: master }); queue.forEach(send); queue = [];
+    if (ac.state !== 'running') await ac.resume();
+  } catch (e) { fail('Звук не запустился. Откройте файл в свежем Chrome или Edge. (' + e.message + ')'); }
+}
+function fail(t) { $('err').textContent = t; $('err').style.display = 'block'; }
+const zoom = () => { power(); $('big').classList.add('v'); };
+$('scr').addEventListener('click', () => { if (!state) power(); else zoom(); });
+$('scr').addEventListener('keydown', e => { if (e.key === 'Enter') { if (!state) power(); else zoom(); } });
+$('zoom').onclick = zoom; $('big').onclick = () => $('big').classList.remove('v');
+$('reset').onclick = () => { if (confirm('Стереть сохранённые звуки и перезапустить эмулятор?')) { try { localStorage.removeItem('icicle-flash'); } catch (e) {} location.reload(); } };
+</script>
+</body>
+</html>
