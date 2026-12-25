@@ -4,6 +4,7 @@ id_prefix = "FM-1_73"          # package identity: dev FM-1_7300
 usb_manufacturer = "ICICLE"
 usb_product = "ICICLE FM-1"
 o2 = ["dsp.c"]                 # the sound, at -O2
+mmio_skip = ["dsp.c"]
 tagline = "grow an icicle, hear its shape"
 repo = "https://github.com/YOUR-NAME/icicle-fm1"
 licence = "MPL-2.0"
